@@ -27,3 +27,8 @@ php artisan key:generate
 | `DB_DATABASE` | Nama database target | *nama database anda* | Buat dulu database kosong ini di PostgreSQL sebelum `php artisan migrate` |
 | `DB_USERNAME` | Username koneksi database | *isi dengan username anda* | Sesuaikan dengan user PostgreSQL di mesin masing-masing |
 | `DB_PASSWORD` | Password user database | *isi dengan password db anda* | Jangan tulis password asli ke `.env.example`; isi di `.env` lokal masing-masing |
+
+## Create database
+```bash
+php artisan migrate
+```
