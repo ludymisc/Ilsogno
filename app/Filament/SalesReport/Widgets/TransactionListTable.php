@@ -3,6 +3,7 @@
 namespace App\Filament\SalesReport\Widgets;
 
 use App\Models\Transaction;
+use App\Services\SalesExcel;
 use App\Services\SalesReport;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
@@ -10,6 +11,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
+use OpenSpout\Common\Entity\Style\CellAlignment;
 
 class TransactionListTable extends TableWidget
 {
@@ -52,10 +54,10 @@ class TransactionListTable extends TableWidget
             ])
             ->defaultSort('created_at', 'desc')
             ->headerActions([
-                Action::make('exportCsv')
-                    ->label('Ekspor CSV')
+                Action::make('exportExcel')
+                    ->label('Ekspor Excel')
                     ->icon('heroicon-o-arrow-down-tray')
-                    ->action(fn () => $this->exportCsv()),
+                    ->action(fn () => $this->exportExcel()),
             ])
             ->paginated([10, 25, 50])
             ->emptyStateHeading('Belum ada transaksi selesai pada periode ini');
@@ -73,26 +75,51 @@ class TransactionListTable extends TableWidget
             ->join(', ');
     }
 
-    private function exportCsv()
+    private function exportExcel()
     {
         $report = $this->report();
 
-        $rows = $report->transactionsQuery()
+        $transactions = $report->transactionsQuery()
             ->with('items.product')
             ->orderBy('created_at')
-            ->get()
-            ->map(fn (Transaction $t) => [
+            ->get();
+
+        $rows = [];
+        $sumTotal = 0.0;
+
+        foreach ($transactions as $index => $t) {
+            $amount = (float) $t->total_amount;
+            $sumTotal += $amount;
+
+            $rows[] = [
+                $index + 1,
                 $t->transaction_code,
-                $t->created_at->copy()->setTimezone(SalesReport::TIMEZONE)->format('Y-m-d H:i:s'),
+                $t->created_at->copy()->setTimezone(SalesReport::TIMEZONE)->format('d/m/Y H:i'),
                 $this->itemsSummary($t),
                 SalesReport::paymentLabel($t->payment_method),
-                round((float) $t->total_amount),
-            ]);
+                $amount,
+            ];
+        }
 
-        return SalesReport::csvResponse(
-            'transaksi-'.$report->filenameSuffix().'.csv',
-            ['Kode', 'Waktu (WIB)', 'Item', 'Pembayaran', 'Total'],
-            $rows,
+        return SalesExcel::download(
+            filename: 'transaksi-'.$report->filenameSuffix().'.xlsx',
+            sheetName: 'Transaksi Selesai',
+            title: 'Daftar Transaksi Selesai',
+            infoLines: [
+                'Periode: '.$report->label(),
+                'Hanya transaksi berstatus selesai (completed)',
+                'Dicetak: '.now(SalesReport::TIMEZONE)->format('d/m/Y H:i').' WIB',
+            ],
+            columns: [
+                ['label' => 'No', 'width' => 6, 'align' => CellAlignment::CENTER, 'format' => '0'],
+                ['label' => 'Kode', 'width' => 22],
+                ['label' => 'Waktu (WIB)', 'width' => 18, 'align' => CellAlignment::CENTER],
+                ['label' => 'Item', 'width' => 60, 'wrap' => true],
+                ['label' => 'Pembayaran', 'width' => 14, 'align' => CellAlignment::CENTER],
+                ['label' => 'Total', 'width' => 18, 'align' => CellAlignment::RIGHT, 'format' => '"Rp" #,##0'],
+            ],
+            rows: $rows,
+            totals: [null, 'TOTAL', count($rows).' transaksi', null, null, $sumTotal],
         );
     }
 }

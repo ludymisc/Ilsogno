@@ -3,6 +3,7 @@
 namespace App\Filament\SalesReport\Widgets;
 
 use App\Models\Product;
+use App\Services\SalesExcel;
 use App\Services\SalesReport;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
@@ -10,6 +11,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
+use OpenSpout\Common\Entity\Style\CellAlignment;
 
 class ProductSalesTable extends TableWidget
 {
@@ -61,10 +63,10 @@ class ProductSalesTable extends TableWidget
             ])
             ->defaultSort('total_qty', 'desc')
             ->headerActions([
-                Action::make('exportCsv')
-                    ->label('Ekspor CSV')
+                Action::make('exportExcel')
+                    ->label('Ekspor Excel')
                     ->icon('heroicon-o-arrow-down-tray')
-                    ->action(fn () => $this->exportCsv()),
+                    ->action(fn () => $this->exportExcel()),
             ])
             ->paginated([10, 25, 50])
             ->emptyStateHeading('Belum ada penjualan selesai pada periode ini');
@@ -80,29 +82,63 @@ class ProductSalesTable extends TableWidget
         return $this->revenueCache ??= $this->report()->kpis()['revenue'];
     }
 
-    private function exportCsv()
+    private function exportExcel()
     {
         $report = $this->report();
         $total = $this->totalRevenue();
+        $products = $report->productQuery()->orderByDesc('total_qty')->get();
 
-        $rows = $report->productQuery()->orderByDesc('total_qty')->get()->map(function (Product $p) use ($total) {
+        $integerQty = $products->every(
+            fn (Product $p) => floor((float) $p->total_qty) == (float) $p->total_qty
+        );
+
+        $rows = [];
+        $sumQty = 0.0;
+        $sumRevenue = 0.0;
+        $sumShare = 0.0;
+
+        foreach ($products as $index => $p) {
             $qty = (float) $p->total_qty;
             $revenue = (float) $p->total_revenue;
+            $share = $total > 0 ? $revenue / $total : 0.0;
 
-            return [
+            $sumQty += $qty;
+            $sumRevenue += $revenue;
+            $sumShare += $share;
+
+            $rows[] = [
+                $index + 1,
                 $p->name,
                 $p->sku,
-                SalesReport::number($qty),
-                round($qty > 0 ? $revenue / $qty : 0),
-                round($revenue),
-                $total > 0 ? round(($revenue / $total) * 100, 1) : 0,
+                $qty,
+                $qty > 0 ? $revenue / $qty : 0,
+                $revenue,
+                $share,
             ];
-        });
+        }
 
-        return SalesReport::csvResponse(
-            'penjualan-produk-'.$report->filenameSuffix().'.csv',
-            ['Produk', 'SKU', 'Qty Terjual', 'Harga Rata-rata', 'Omzet', '% Kontribusi'],
-            $rows,
+        $rupiah = '"Rp" #,##0';
+
+        return SalesExcel::download(
+            filename: 'penjualan-produk-'.$report->filenameSuffix().'.xlsx',
+            sheetName: 'Penjualan per Produk',
+            title: 'Laporan Penjualan per Produk',
+            infoLines: [
+                'Periode: '.$report->label(),
+                'Hanya transaksi berstatus selesai (completed)',
+                'Dicetak: '.now(SalesReport::TIMEZONE)->format('d/m/Y H:i').' WIB',
+            ],
+            columns: [
+                ['label' => 'No', 'width' => 6, 'align' => CellAlignment::CENTER, 'format' => '0'],
+                ['label' => 'Produk', 'width' => 32],
+                ['label' => 'SKU', 'width' => 16],
+                ['label' => 'Qty Terjual', 'width' => 14, 'align' => CellAlignment::RIGHT, 'format' => $integerQty ? '#,##0' : '#,##0.###'],
+                ['label' => 'Harga Rata-rata', 'width' => 18, 'align' => CellAlignment::RIGHT, 'format' => $rupiah],
+                ['label' => 'Omzet', 'width' => 18, 'align' => CellAlignment::RIGHT, 'format' => $rupiah],
+                ['label' => '% Kontribusi', 'width' => 14, 'align' => CellAlignment::RIGHT, 'format' => '0.0%'],
+            ],
+            rows: $rows,
+            totals: [null, 'TOTAL', null, $sumQty, null, $sumRevenue, $sumShare],
         );
     }
 }
