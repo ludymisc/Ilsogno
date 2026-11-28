@@ -11,3 +11,4 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/stocks', [StockController::class, 'store'])->name('stocks.store');
     Route::apiResource('products', ProductController::class);
 });
+
