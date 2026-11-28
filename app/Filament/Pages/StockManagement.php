@@ -2,25 +2,25 @@
 
 namespace App\Filament\Pages;
 
-use BackedEnum;
-use Filament\Pages\Page;
-use Illuminate\Contracts\Support\Htmlable;
 use App\Models\Stock;
+use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Tables;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 
-class StockManagement extends Page
+class StockManagement extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube';
 
     protected static ?string $navigationLabel = 'Stock Management';
-
-    public ?int $editingStockId = null;
-    public string $editName = '';
-    public string $editQuantity = '0.000';
-    public string $editUnit = '';
-    public string $addDelta = '';
 
     public function getView(): string
     {
@@ -29,7 +29,7 @@ class StockManagement extends Page
 
     public function getTitle(): string | Htmlable
     {
-        return 'Dummy Stock UI';
+        return 'Stock Management';
     }
 
     public static function canAccess(): bool
@@ -37,111 +37,136 @@ class StockManagement extends Page
         return auth()->user()?->hasRoleScope('hybrid') ?? false;
     }
 
-    public function getStocksProperty()
+    public function table(Table $table): Table
     {
-        return Stock::query()
-            ->orderBy('name')
-            ->orderBy('id')
-            ->get();
-    }
+        return $table
+            ->query(Stock::query())
+            ->defaultSort('name')
+            ->columns([
+                Tables\Columns\TextColumn::make('name')
+                    ->label('Barang')
+                    ->searchable()
+                    ->sortable()
+                    ->wrap(),
 
-    public function openEditModal(int $stockId): void
-    {
-        $stock = Stock::findOrFail($stockId);
+                Tables\Columns\TextColumn::make('quantity')
+                    ->label('Qty')
+                    ->sortable()
+                    ->fontFamily('mono')
+                    ->formatStateUsing(fn ($state): string => number_format((float) $state, 3, '.', '')),
 
-        $this->editingStockId = $stock->id;
-        $this->editName = $stock->name;
-        $this->editQuantity = number_format((float) $stock->quantity, 3, '.', '');
-        $this->editUnit = $stock->unit;
-        $this->addDelta = '';
-    }
+                Tables\Columns\TextColumn::make('unit')
+                    ->label('Satuan')
+                    ->searchable()
+                    ->sortable()
+                    ->placeholder('-'),
 
-    public function closeEditModal(): void
-    {
-        $this->reset([
-            'editingStockId',
-            'editName',
-            'editQuantity',
-            'editUnit',
-            'addDelta',
-        ]);
-    }
+                Tables\Columns\TextColumn::make('updated_at')
+                    ->label('Terakhir Update')
+                    ->since()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->actions([
+                Action::make('addStock')
+                    ->label('Tambah Stok')
+                    ->icon('heroicon-o-plus-circle')
+                    ->color('success')
+                    ->modalHeading(fn (Stock $record): string => "Tambah Stok: {$record->name}")
+                    ->modalDescription(fn (Stock $record): string => 'Stok saat ini: '
+                        . number_format((float) $record->quantity, 3, '.', '')
+                        . " {$record->unit}")
+                    ->modalSubmitActionLabel('Tambah')
+                    ->schema([
+                        TextInput::make('addDelta')
+                            ->label('Jumlah Tambahan')
+                            ->numeric()
+                            ->step('0.001')
+                            ->minValue(0.001)
+                            ->maxValue(999999999.999)
+                            ->required()
+                            ->suffix(fn (Stock $record): string => $record->unit)
+                            ->placeholder('2.500'),
+                    ])
+                    ->action(function (Stock $record, array $data): void {
+                        $current = number_format((float) $record->quantity, 3, '.', '');
+                        $delta = number_format((float) $data['addDelta'], 3, '.', '');
+                        $nextQuantity = bcadd($current, $delta, 3);
 
-    public function applyIncrementalStock(): void
-    {
-        if (! $this->editingStockId) {
-            return;
-        }
+                        $record->update(['quantity' => $nextQuantity]);
 
-        $this->validate([
-            'addDelta' => ['required', 'numeric', 'gt:0', 'max:999999999.999'],
-        ]);
+                        Notification::make()
+                            ->title("Stok bertambah +{$delta} {$record->unit}")
+                            ->success()
+                            ->send();
+                    }),
 
-        $stock = Stock::findOrFail($this->editingStockId);
+                Action::make('edit')
+                    ->label('Edit')
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('warning')
+                    ->modalHeading(fn (Stock $record): string => "Kalibrasi Stok: {$record->name}")
+                    ->modalDescription('Ubah nama, kuantitas, atau satuan secara langsung.')
+                    ->modalSubmitActionLabel('Simpan Kalibrasi')
+                    ->fillForm(fn (Stock $record): array => [
+                        'name' => $record->name,
+                        'quantity' => number_format((float) $record->quantity, 3, '.', ''),
+                        'unit' => $record->unit,
+                    ])
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Nama Barang')
+                            ->required()
+                            ->maxLength(255),
 
-        $current = number_format((float) $stock->quantity, 3, '.', '');
-        $delta = number_format((float) $this->addDelta, 3, '.', '');
-        $nextQuantity = bcadd($current, $delta, 3);
+                        TextInput::make('quantity')
+                            ->label('Kuantitas (Set Langsung)')
+                            ->numeric()
+                            ->step('0.001')
+                            ->minValue(0)
+                            ->maxValue(999999999.999)
+                            ->required(),
 
-        $stock->update([
-            'quantity' => $nextQuantity,
-        ]);
+                        TextInput::make('unit')
+                            ->label('Satuan')
+                            ->required()
+                            ->maxLength(20)
+                            ->placeholder('kg, pcs, l'),
+                    ])
+                    ->action(function (Stock $record, array $data): void {
+                        $record->update([
+                            'name' => trim((string) $data['name']),
+                            'quantity' => number_format((float) $data['quantity'], 3, '.', ''),
+                            'unit' => trim((string) $data['unit']),
+                        ]);
 
-        $this->editQuantity = $nextQuantity;
-        $this->addDelta = '';
+                        Notification::make()
+                            ->title('Data stok berhasil dikalibrasi')
+                            ->success()
+                            ->send();
+                    }),
 
-        Notification::make()
-            ->title("Stok bertambah +{$delta} {$stock->unit}")
-            ->success()
-            ->send();
-    }
+                Action::make('delete')
+                    ->label('Delete')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Stock $record): string => "Hapus Stok: {$record->name}")
+                    ->modalDescription('Item stok yang dipakai di resep produk tidak bisa dihapus.')
+                    ->modalSubmitActionLabel('Hapus')
+                    ->action(function (Stock $record): void {
+                        $record->delete();
 
-    public function saveCalibration(): void
-    {
-        if (! $this->editingStockId) {
-            return;
-        }
-
-        $validated = $this->validate([
-            'editName' => ['required', 'string', 'max:255'],
-            'editQuantity' => ['required', 'numeric', 'min:0', 'max:999999999.999'],
-            'editUnit' => ['required', 'string', 'max:20'],
-        ]);
-
-        $stock = Stock::findOrFail($this->editingStockId);
-
-        $stock->update([
-            'name' => trim($validated['editName']),
-            'quantity' => number_format((float) $validated['editQuantity'], 3, '.', ''),
-            'unit' => trim($validated['editUnit']),
-        ]);
-
-        $this->closeEditModal();
-
-        Notification::make()
-            ->title('Data stok berhasil dikalibrasi')
-            ->success()
-            ->send();
-    }
-
-    public function deleteStock(int $stockId): void
-    {
-        $stock = Stock::find($stockId);
-
-        if (! $stock) {
-            return;
-        }
-
-        $stock->delete();
-
-        if ($this->editingStockId === $stockId) {
-            $this->closeEditModal();
-        }
-
-        Notification::make()
-            ->title('Item stok dihapus')
-            ->success()
-            ->send();
+                        Notification::make()
+                            ->title('Item stok dihapus')
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->bulkActions([])
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(10)
+            ->striped();
     }
 
     protected function getHeaderActions(): array
@@ -174,9 +199,9 @@ class StockManagement extends Page
                 ])
                 ->action(function (array $data): void {
                     Stock::create([
-                        'name' => trim($data['name']),
-                        'quantity' => $data['quantity'],
-                        'unit' => trim($data['unit']),
+                        'name' => trim((string) $data['name']),
+                        'quantity' => number_format((float) $data['quantity'], 3, '.', ''),
+                        'unit' => trim((string) $data['unit']),
                     ]);
 
                     Notification::make()

@@ -7,36 +7,29 @@ use App\Models\ProductRecipe;
 use App\Models\Stock;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Tables;
+use Filament\Tables\Table;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-class ProductManagement extends Page
+class ProductManagement extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-storefront';
 
     protected static ?string $navigationLabel = 'Manajemen Produk';
-
-    public ?int $editingProductId = null;
-    public string $editName = '';
-    public string $editSku = '';
-    public string $editPrice = '0.00';
-    public string $editDescription = '';
-    public bool $editIsActive = true;
-
-    // State untuk Modal Multi-Record Recipe
-    public ?int $recipeProductId = null;
-    public string $recipeProductName = '';
-
-    /** @var array<int, array{stock_id: string, quantity_per_unit: string}> */
-    public array $recipeItems = [];
 
     public function getView(): string
     {
@@ -53,216 +46,221 @@ class ProductManagement extends Page
         return auth()->user()?->hasRoleScope('ownerOnly') ?? false;
     }
 
-    public function getProductsProperty()
+    public function table(Table $table): Table
     {
-        return Product::query()
-            ->withCount('recipes')
-            ->orderByDesc('id')
-            ->get();
-    }
+        return $table
+            ->query(
+                Product::query()->withCount('recipes')
+            )
+            ->defaultSort('id', 'desc')
+            ->columns([
+                Tables\Columns\TextColumn::make('name')
+                    ->label('Produk')
+                    ->searchable()
+                    ->sortable()
+                    ->description(fn (Product $record): ?string => $record->description)
+                    ->wrap(),
 
-    public function getStocksProperty(): Collection
-    {
-        return Stock::query()
-            ->orderBy('name')
-            ->orderBy('id')
-            ->get();
-    }
+                Tables\Columns\TextColumn::make('sku')
+                    ->label('SKU')
+                    ->searchable()
+                    ->sortable()
+                    ->placeholder('-')
+                    ->fontFamily('mono'),
 
-    public function openEditModal(int $productId): void
-    {
-        $product = Product::findOrFail($productId);
+                Tables\Columns\TextColumn::make('price')
+                    ->label('Harga')
+                    ->sortable()
+                    ->fontFamily('mono')
+                    ->formatStateUsing(fn ($state): string => 'Rp ' . number_format((float) $state, 2, ',', '.')),
 
-        $this->resetValidation();
-        $this->editingProductId = $product->id;
-        $this->editName = $product->name;
-        $this->editSku = (string) ($product->sku ?? '');
-        $this->editPrice = number_format((float) $product->price, 2, '.', '');
-        $this->editDescription = (string) ($product->description ?? '');
-        $this->editIsActive = (bool) $product->is_active;
-    }
+                Tables\Columns\IconColumn::make('has_recipe')
+                    ->label('Resep')
+                    ->state(fn (Product $record): bool => ($record->recipes_count ?? 0) > 0)
+                    ->boolean()
+                    ->trueIcon('heroicon-o-check-circle')
+                    ->falseIcon('heroicon-o-exclamation-triangle')
+                    ->trueColor('success')
+                    ->falseColor('warning')
+                    ->tooltip(fn (Product $record): string => ($record->recipes_count ?? 0) > 0
+                        ? 'Resep sudah diatur'
+                        : 'Belum ada resep'),
 
-    public function closeEditModal(): void
-    {
-        $this->resetValidation();
-        $this->reset([
-            'editingProductId',
-            'editName',
-            'editSku',
-            'editPrice',
-            'editDescription',
-            'editIsActive',
-        ]);
-    }
+                Tables\Columns\ToggleColumn::make('is_active')
+                    ->label('Aktif')
+                    ->sortable()
+                    ->afterStateUpdated(function (Product $record, bool $state): void {
+                        $record->update(['is_active' => $state]);
 
-    public function saveProduct(): void
-    {
-        if (! $this->editingProductId) {
-            return;
-        }
+                        Notification::make()
+                            ->title($state ? "Produk '{$record->name}' diaktifkan" : "Produk '{$record->name}' dinonaktifkan")
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->actions([
+                Action::make('recipe')
+                    ->label('Resep')
+                    ->icon('heroicon-o-beaker')
+                    ->color(fn (Product $record): string => ($record->recipes_count ?? 0) > 0 ? 'info' : 'warning')
+                    ->modalHeading(fn (Product $record): string => "Resep Produk: {$record->name}")
+                    ->modalDescription('Tambahkan bahan beserta takaran per 1 unit produk.')
+                    ->modalSubmitActionLabel('Simpan Resep')
+                    ->fillForm(function (Product $record): array {
+                        $record->loadMissing('recipes');
 
-        $validated = $this->validate([
-            'editName' => ['required', 'string', 'max:255'],
-            'editSku' => [
-                'nullable',
-                'string',
-                'max:100',
-                Rule::unique('products', 'sku')->ignore($this->editingProductId),
-            ],
-            'editPrice' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
-            'editDescription' => ['nullable', 'string'],
-            'editIsActive' => ['boolean'],
-        ]);
+                        return [
+                            'recipeItems' => $record->recipes
+                                ->map(fn (ProductRecipe $recipe): array => [
+                                    'stock_id' => $recipe->stock_id,
+                                    'quantity_per_unit' => number_format((float) $recipe->quantity_per_unit, 3, '.', ''),
+                                ])
+                                ->values()
+                                ->all(),
+                        ];
+                    })
+                    ->schema([
+                        Repeater::make('recipeItems')
+                            ->label('Bahan')
+                            ->addActionLabel('+ Tambah Bahan')
+                            ->minItems(1)
+                            ->defaultItems(1)
+                            ->columns(12)
+                            ->schema([
+                                Select::make('stock_id')
+                                    ->label('Bahan Stok')
+                                    ->options(fn (): array => Stock::query()
+                                        ->orderBy('name')
+                                        ->get()
+                                        ->mapWithKeys(fn (Stock $stock): array => [
+                                            $stock->id => "{$stock->name} ({$stock->unit})",
+                                        ])
+                                        ->all())
+                                    ->searchable()
+                                    ->required()
+                                    ->distinct()
+                                    ->columnSpan(6),
 
-        $product = Product::findOrFail($this->editingProductId);
+                                TextInput::make('quantity_per_unit')
+                                    ->label('Takaran / Unit')
+                                    ->numeric()
+                                    ->step('0.001')
+                                    ->minValue(0.001)
+                                    ->maxValue(999999999.999)
+                                    ->required()
+                                    ->placeholder('0.025')
+                                    ->columnSpan(6),
+                            ])
+                            ->grid(1),
+                    ])
+                    ->action(function (Product $record, array $data): void {
+                        $record->recipes()->delete();
 
-        $sku = trim($validated['editSku'] ?? '');
-        $description = trim($validated['editDescription'] ?? '');
+                        foreach ($data['recipeItems'] as $item) {
+                            $record->recipes()->create([
+                                'stock_id' => (int) $item['stock_id'],
+                                'quantity_per_unit' => number_format((float) $item['quantity_per_unit'], 3, '.', ''),
+                            ]);
+                        }
 
-        $product->update([
-            'name' => trim($validated['editName']),
-            'sku' => $sku !== '' ? $sku : null,
-            'price' => number_format((float) $validated['editPrice'], 2, '.', ''),
-            'description' => $description !== '' ? $description : null,
-            'is_active' => (bool) $validated['editIsActive'],
-        ]);
+                        Notification::make()
+                            ->title("Resep '{$record->name}' berhasil disimpan")
+                            ->success()
+                            ->send();
+                    }),
 
-        $this->closeEditModal();
+                Action::make('edit')
+                    ->label('Edit')
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('warning')
+                    ->modalHeading(fn (Product $record): string => "Edit Produk: {$record->name}")
+                    ->modalSubmitActionLabel('Simpan Perubahan')
+                    ->fillForm(fn (Product $record): array => [
+                        'name' => $record->name,
+                        'sku' => (string) ($record->sku ?? ''),
+                        'price' => number_format((float) $record->price, 2, '.', ''),
+                        'description' => (string) ($record->description ?? ''),
+                        'is_active' => (bool) $record->is_active,
+                    ])
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Nama Produk')
+                            ->required()
+                            ->maxLength(255),
 
-        Notification::make()
-            ->title('Data produk berhasil diperbarui')
-            ->success()
-            ->send();
-    }
+                        TextInput::make('sku')
+                            ->label('SKU (Opsional)')
+                            ->maxLength(100)
+                            ->unique(
+                                table: 'products',
+                                column: 'sku',
+                                ignorable: fn (Product $record): Product => $record,
+                            ),
 
-    public function openRecipeModal(int $productId): void
-    {
-        $product = Product::with('recipes')->findOrFail($productId);
+                        TextInput::make('price')
+                            ->label('Harga')
+                            ->numeric()
+                            ->step('0.01')
+                            ->minValue(0)
+                            ->maxValue(9999999999.99)
+                            ->required(),
 
-        $this->resetValidation();
-        $this->recipeProductId = $product->id;
-        $this->recipeProductName = $product->name;
+                        Textarea::make('description')
+                            ->label('Deskripsi')
+                            ->rows(3),
 
-        if ($product->recipes->isNotEmpty()) {
-            $this->recipeItems = $product->recipes
-                ->map(fn (ProductRecipe $recipe): array => [
-                    'stock_id' => (string) $recipe->stock_id,
-                    'quantity_per_unit' => number_format((float) $recipe->quantity_per_unit, 3, '.', ''),
-                ])
-                ->values()
-                ->all();
-        } else {
-            $this->recipeItems = [
-                ['stock_id' => '', 'quantity_per_unit' => ''],
-            ];
-        }
-    }
+                        Toggle::make('is_active')
+                            ->label('Produk Aktif')
+                            ->default(true),
+                    ])
+                    ->action(function (Product $record, array $data): void {
+                        $sku = trim((string) ($data['sku'] ?? ''));
+                        $description = trim((string) ($data['description'] ?? ''));
 
-    public function closeRecipeModal(): void
-    {
-        $this->resetValidation();
-        $this->reset([
-            'recipeProductId',
-            'recipeProductName',
-            'recipeItems',
-        ]);
-    }
+                        $record->update([
+                            'name' => trim((string) $data['name']),
+                            'sku' => $sku !== '' ? $sku : null,
+                            'price' => number_format((float) $data['price'], 2, '.', ''),
+                            'description' => $description !== '' ? $description : null,
+                            'is_active' => (bool) ($data['is_active'] ?? true),
+                        ]);
 
-    public function addRecipeRow(): void
-    {
-        $this->recipeItems[] = [
-            'stock_id' => '',
-            'quantity_per_unit' => '',
-        ];
-    }
+                        Notification::make()
+                            ->title('Data produk berhasil diperbarui')
+                            ->success()
+                            ->send();
+                    }),
 
-    public function removeRecipeRow(int $index): void
-    {
-        if (! isset($this->recipeItems[$index])) {
-            return;
-        }
+                Action::make('delete')
+                    ->label('Delete')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Product $record): string => "Hapus Produk: {$record->name}")
+                    ->modalDescription('Produk yang sudah dipakai transaksi tidak bisa dihapus.')
+                    ->modalSubmitActionLabel('Hapus')
+                    ->action(function (Product $record): void {
+                        try {
+                            $record->delete();
+                        } catch (QueryException) {
+                            Notification::make()
+                                ->title('Produk tidak bisa dihapus karena sudah dipakai transaksi')
+                                ->danger()
+                                ->send();
 
-        unset($this->recipeItems[$index]);
-        $this->recipeItems = array_values($this->recipeItems);
+                            return;
+                        }
 
-        if (empty($this->recipeItems)) {
-            $this->addRecipeRow();
-        }
-    }
-
-    public function saveRecipe(): void
-    {
-        if (! $this->recipeProductId) {
-            return;
-        }
-
-        $validated = $this->validate([
-            'recipeItems' => ['required', 'array', 'min:1'],
-            'recipeItems.*.stock_id' => ['required', 'integer', 'exists:stocks,id', 'distinct'],
-            'recipeItems.*.quantity_per_unit' => ['required', 'numeric', 'gt:0', 'max:999999999.999'],
-        ], [
-            'recipeItems.required' => 'Minimal harus ada 1 bahan resep.',
-            'recipeItems.min' => 'Minimal harus ada 1 bahan resep.',
-            'recipeItems.*.stock_id.required' => 'Pilih bahan stok terlebih dahulu.',
-            'recipeItems.*.stock_id.exists' => 'Bahan stok tidak valid.',
-            'recipeItems.*.stock_id.distinct' => 'Bahan stok tidak boleh duplikat dalam satu resep.',
-            'recipeItems.*.quantity_per_unit.required' => 'Takaran per unit wajib diisi.',
-            'recipeItems.*.quantity_per_unit.numeric' => 'Takaran harus berupa angka.',
-            'recipeItems.*.quantity_per_unit.gt' => 'Takaran harus lebih dari 0.',
-        ]);
-
-        $product = Product::findOrFail($this->recipeProductId);
-
-        DB::transaction(function () use ($product, $validated): void {
-            $product->recipes()->delete();
-
-            foreach ($validated['recipeItems'] as $item) {
-                $product->recipes()->create([
-                    'stock_id' => (int) $item['stock_id'],
-                    'quantity_per_unit' => number_format((float) $item['quantity_per_unit'], 3, '.', ''),
-                ]);
-            }
-        });
-
-        $this->closeRecipeModal();
-
-        Notification::make()
-            ->title("Resep '{$product->name}' berhasil disimpan")
-            ->success()
-            ->send();
-    }
-
-    public function deleteProduct(int $productId): void
-    {
-        $product = Product::find($productId);
-
-        if (! $product) {
-            return;
-        }
-
-        try {
-            $product->delete();
-        } catch (QueryException) {
-            Notification::make()
-                ->title('Produk tidak bisa dihapus karena sudah dipakai transaksi')
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        if ($this->editingProductId === $productId) {
-            $this->closeEditModal();
-        }
-
-        if ($this->recipeProductId === $productId) {
-            $this->closeRecipeModal();
-        }
-
-        Notification::make()
-            ->title('Produk dihapus')
-            ->success()
-            ->send();
+                        Notification::make()
+                            ->title('Produk dihapus')
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->bulkActions([])
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(10)
+            ->striped();
     }
 
     protected function getHeaderActions(): array
@@ -301,8 +299,8 @@ class ProductManagement extends Page
                         ->default(true),
                 ])
                 ->action(function (array $data): void {
-                    $sku = isset($data['sku']) ? trim((string) $data['sku']) : '';
-                    $description = isset($data['description']) ? trim((string) $data['description']) : '';
+                    $sku = trim((string) ($data['sku'] ?? ''));
+                    $description = trim((string) ($data['description'] ?? ''));
 
                     Product::create([
                         'name' => trim((string) $data['name']),
