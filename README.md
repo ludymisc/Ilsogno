@@ -31,6 +31,7 @@ php artisan key:generate
 ## Create database
 ```bash
 php artisan migrate
+php artisan migrate:fresh --seed
 ```
 
-sesuatu
+
