@@ -14,14 +14,16 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\Width;
 use Filament\Tables;
-use Filament\Tables\Table;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
-use Illuminate\Validation\Rule;
 
 class ProductManagement extends Page implements HasTable
 {
@@ -30,7 +32,7 @@ class ProductManagement extends Page implements HasTable
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-storefront';
 
     protected static ?string $navigationLabel = 'Manajemen Produk';
-
+    protected static ?int $navigationSort = 1;
     public function getView(): string
     {
         return 'filament.pages.product-management';
@@ -41,9 +43,22 @@ class ProductManagement extends Page implements HasTable
         return 'Manajemen Produk';
     }
 
+    public function getSubheading(): string | Htmlable | null
+    {
+        return 'Kelola produk, harga, dan resep bahan baku dalam satu tempat.';
+    }
+
     public static function canAccess(): bool
     {
         return auth()->user()?->hasRoleScope('ownerOnly') ?? false;
+    }
+
+    protected static function formatRupiah($state): string
+    {
+        $value = (float) $state;
+        $decimals = fmod($value, 1) === 0.0 ? 0 : 2;
+
+        return 'Rp ' . number_format($value, $decimals, ',', '.');
     }
 
     public function table(Table $table): Table
@@ -52,57 +67,100 @@ class ProductManagement extends Page implements HasTable
             ->query(
                 Product::query()->withCount('recipes')
             )
+            ->heading('Daftar Produk')
+            ->description('Atur harga, status aktif, dan resep setiap produk.')
             ->defaultSort('id', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Produk')
                     ->searchable()
                     ->sortable()
+                    ->icon('heroicon-o-cube')
+                    ->iconColor('primary')
+                    ->weight(FontWeight::SemiBold)
                     ->description(fn (Product $record): ?string => $record->description)
-                    ->wrap(),
+                    ->wrap()
+                    ->grow(),
 
                 Tables\Columns\TextColumn::make('sku')
                     ->label('SKU')
                     ->searchable()
                     ->sortable()
+                    ->badge()
+                    ->color('gray')
+                    ->icon('heroicon-o-hashtag')
                     ->placeholder('-')
-                    ->fontFamily('mono'),
+                    ->fontFamily('mono')
+                    ->copyable()
+                    ->copyMessage('SKU disalin')
+                    ->toggleable(),
 
                 Tables\Columns\TextColumn::make('price')
                     ->label('Harga')
                     ->sortable()
-                    ->fontFamily('mono')
-                    ->formatStateUsing(fn ($state): string => 'Rp ' . number_format((float) $state, 2, ',', '.')),
+                    ->alignEnd()
+                    ->weight(FontWeight::Bold)
+                    ->color('success')
+                    ->formatStateUsing(fn ($state): string => static::formatRupiah($state)),
 
-                Tables\Columns\IconColumn::make('has_recipe')
+                Tables\Columns\TextColumn::make('recipes_count')
                     ->label('Resep')
-                    ->state(fn (Product $record): bool => ($record->recipes_count ?? 0) > 0)
-                    ->boolean()
-                    ->trueIcon('heroicon-o-check-circle')
-                    ->falseIcon('heroicon-o-exclamation-triangle')
-                    ->trueColor('success')
-                    ->falseColor('warning')
+                    ->badge()
+                    ->alignCenter()
+                    ->sortable()
+                    ->formatStateUsing(fn ($state): string => ((int) $state) > 0 ? "{$state} bahan" : 'Belum ada')
+                    ->icon(fn ($state): string => ((int) $state) > 0
+                        ? 'heroicon-o-check-circle'
+                        : 'heroicon-o-exclamation-triangle')
+                    ->color(fn ($state): string => ((int) $state) > 0 ? 'success' : 'warning')
                     ->tooltip(fn (Product $record): string => ($record->recipes_count ?? 0) > 0
                         ? 'Resep sudah diatur'
-                        : 'Belum ada resep'),
+                        : 'Resep belum diatur'),
 
                 Tables\Columns\ToggleColumn::make('is_active')
                     ->label('Aktif')
                     ->sortable()
+                    ->alignCenter()
+                    ->onColor('success')
+                    ->offColor('gray')
+                    ->onIcon('heroicon-m-check')
+                    ->offIcon('heroicon-m-x-mark')
                     ->afterStateUpdated(function (Product $record, bool $state): void {
-                        $record->update(['is_active' => $state]);
-
                         Notification::make()
                             ->title($state ? "Produk '{$record->name}' diaktifkan" : "Produk '{$record->name}' dinonaktifkan")
                             ->success()
                             ->send();
                     }),
             ])
+            ->filters([
+                Tables\Filters\TernaryFilter::make('is_active')
+                    ->label('Status')
+                    ->placeholder('Semua')
+                    ->trueLabel('Aktif')
+                    ->falseLabel('Nonaktif'),
+
+                Tables\Filters\TernaryFilter::make('has_recipe')
+                    ->label('Resep')
+                    ->placeholder('Semua')
+                    ->trueLabel('Sudah ada resep')
+                    ->falseLabel('Belum ada resep')
+                    ->queries(
+                        true: fn (Builder $query) => $query->has('recipes'),
+                        false: fn (Builder $query) => $query->doesntHave('recipes'),
+                        blank: fn (Builder $query) => $query,
+                    ),
+            ])
             ->actions([
                 Action::make('recipe')
                     ->label('Resep')
                     ->icon('heroicon-o-beaker')
+                    ->button()
+                    ->outlined()
+                    ->size('sm')
                     ->color(fn (Product $record): string => ($record->recipes_count ?? 0) > 0 ? 'info' : 'warning')
+                    ->slideOver()
+                    ->modalWidth(Width::TwoExtraLarge)
+                    ->modalIcon('heroicon-o-beaker')
                     ->modalHeading(fn (Product $record): string => "Resep Produk: {$record->name}")
                     ->modalDescription('Tambahkan bahan beserta takaran per 1 unit produk.')
                     ->modalSubmitActionLabel('Simpan Resep')
@@ -122,13 +180,25 @@ class ProductManagement extends Page implements HasTable
                     ->schema([
                         Repeater::make('recipeItems')
                             ->label('Bahan')
-                            ->addActionLabel('+ Tambah Bahan')
+                            ->addActionLabel('Tambah Bahan')
+                            ->addAction(fn (Action $action) => $action->icon('heroicon-o-plus')->color('primary'))
                             ->minItems(1)
                             ->defaultItems(1)
                             ->columns(12)
+                            ->reorderable(false)
+                            ->itemLabel(function (array $state): ?string {
+                                if (empty($state['stock_id'])) {
+                                    return 'Bahan baru';
+                                }
+
+                                $stock = Stock::query()->find($state['stock_id']);
+
+                                return $stock ? $stock->name : 'Bahan baru';
+                            })
                             ->schema([
                                 Select::make('stock_id')
                                     ->label('Bahan Stok')
+                                    ->prefixIcon('heroicon-o-archive-box')
                                     ->options(fn (): array => Stock::query()
                                         ->orderBy('name')
                                         ->get()
@@ -137,9 +207,10 @@ class ProductManagement extends Page implements HasTable
                                         ])
                                         ->all())
                                     ->searchable()
+                                    ->live()
                                     ->required()
                                     ->distinct()
-                                    ->columnSpan(6),
+                                    ->columnSpan(7),
 
                                 TextInput::make('quantity_per_unit')
                                     ->label('Takaran / Unit')
@@ -149,7 +220,10 @@ class ProductManagement extends Page implements HasTable
                                     ->maxValue(999999999.999)
                                     ->required()
                                     ->placeholder('0.025')
-                                    ->columnSpan(6),
+                                    ->suffix(fn (Get $get): ?string => $get('stock_id')
+                                        ? Stock::query()->find($get('stock_id'))?->unit
+                                        : null)
+                                    ->columnSpan(5),
                             ])
                             ->grid(1),
                     ])
@@ -172,7 +246,11 @@ class ProductManagement extends Page implements HasTable
                 Action::make('edit')
                     ->label('Edit')
                     ->icon('heroicon-o-pencil-square')
+                    ->iconButton()
+                    ->tooltip('Edit produk')
                     ->color('warning')
+                    ->modalIcon('heroicon-o-pencil-square')
+                    ->modalWidth(Width::Large)
                     ->modalHeading(fn (Product $record): string => "Edit Produk: {$record->name}")
                     ->modalSubmitActionLabel('Simpan Perubahan')
                     ->fillForm(fn (Product $record): array => [
@@ -185,11 +263,13 @@ class ProductManagement extends Page implements HasTable
                     ->schema([
                         TextInput::make('name')
                             ->label('Nama Produk')
+                            ->prefixIcon('heroicon-o-cube')
                             ->required()
                             ->maxLength(255),
 
                         TextInput::make('sku')
                             ->label('SKU (Opsional)')
+                            ->prefixIcon('heroicon-o-hashtag')
                             ->maxLength(100)
                             ->unique(
                                 table: 'products',
@@ -199,6 +279,7 @@ class ProductManagement extends Page implements HasTable
 
                         TextInput::make('price')
                             ->label('Harga')
+                            ->prefix('Rp')
                             ->numeric()
                             ->step('0.01')
                             ->minValue(0)
@@ -211,6 +292,8 @@ class ProductManagement extends Page implements HasTable
 
                         Toggle::make('is_active')
                             ->label('Produk Aktif')
+                            ->helperText('Produk nonaktif tidak akan muncul di kasir.')
+                            ->onColor('success')
                             ->default(true),
                     ])
                     ->action(function (Product $record, array $data): void {
@@ -234,11 +317,14 @@ class ProductManagement extends Page implements HasTable
                 Action::make('delete')
                     ->label('Delete')
                     ->icon('heroicon-o-trash')
+                    ->iconButton()
+                    ->tooltip('Hapus produk')
                     ->color('danger')
                     ->requiresConfirmation()
+                    ->modalIcon('heroicon-o-exclamation-triangle')
                     ->modalHeading(fn (Product $record): string => "Hapus Produk: {$record->name}")
                     ->modalDescription('Produk yang sudah dipakai transaksi tidak bisa dihapus.')
-                    ->modalSubmitActionLabel('Hapus')
+                    ->modalSubmitActionLabel('Ya, Hapus')
                     ->action(function (Product $record): void {
                         try {
                             $record->delete();
@@ -258,32 +344,44 @@ class ProductManagement extends Page implements HasTable
                     }),
             ])
             ->bulkActions([])
+            ->emptyStateIcon('heroicon-o-cube')
+            ->emptyStateHeading('Belum ada produk')
+            ->emptyStateDescription('Klik "Tambah Produk" untuk membuat produk pertama Anda.')
+            ->searchPlaceholder('Cari nama produk atau SKU...')
             ->paginated([10, 25, 50])
             ->defaultPaginationPageOption(10)
-            ->striped();
+            ->striped()
+            ->deferLoading();
     }
 
     protected function getHeaderActions(): array
     {
         return [
             Action::make('newProduct')
-                ->label('Add Product')
-                ->icon('heroicon-o-plus')
+                ->label('Tambah Produk')
+                ->icon('heroicon-o-plus-circle')
+                ->color('primary')
+                ->modalIcon('heroicon-o-cube')
+                ->modalWidth(Width::Large)
                 ->modalHeading('Tambah Produk Baru')
+                ->modalDescription('Isi detail produk. Resep bisa diatur setelah produk disimpan.')
                 ->modalSubmitActionLabel('Simpan')
                 ->schema([
                     TextInput::make('name')
                         ->label('Nama Produk')
+                        ->prefixIcon('heroicon-o-cube')
                         ->required()
                         ->maxLength(255),
 
                     TextInput::make('sku')
-                        ->label('SKU')
+                        ->label('SKU (Opsional)')
+                        ->prefixIcon('heroicon-o-hashtag')
                         ->maxLength(100)
                         ->unique(table: 'products', column: 'sku'),
 
                     TextInput::make('price')
                         ->label('Harga')
+                        ->prefix('Rp')
                         ->numeric()
                         ->step('0.01')
                         ->minValue(0)
@@ -295,7 +393,8 @@ class ProductManagement extends Page implements HasTable
                         ->rows(3),
 
                     Toggle::make('is_active')
-                        ->label('Aktif')
+                        ->label('Produk Aktif')
+                        ->onColor('success')
                         ->default(true),
                 ])
                 ->action(function (array $data): void {
