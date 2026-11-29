@@ -2,3 +2,259 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+
+/* ---------- Warna: mode terang ---------- */
+:root {
+    --il-paper: #F1ECE0;
+    --il-card: #FCFAF5;
+    --il-line: #E4DDCC;
+    --il-ink: #1E2A3D;
+    --il-muted: #756F63;
+    --il-blue: #395988;
+    --il-blue-soft: #DCE4EF;
+    --il-active: #395988;
+    --il-hero: #395988;
+    --il-mono: 'Courier Prime', 'Courier New', monospace;
+}
+
+/* ---------- Warna: mode gelap ---------- */
+.dark {
+    --il-paper: #172233;
+    --il-card: #1E2B40;
+    --il-line: #2B3A53;
+    --il-ink: #EFEAE0;
+    --il-muted: #9AA3B2;
+    --il-blue: #6F93C9;
+    --il-blue-soft: #2A3B57;
+    --il-active: #2F4E7C;
+    --il-hero: #2F4E7C;
+}
+
+/* ---------- Layout Filament ---------- */
+.fi-body,
+.fi-sidebar,
+.fi-sidebar-header,
+.fi-topbar {
+    background-color: var(--il-paper);
+}
+.fi-sidebar {
+    border-inline-end: 1px solid var(--il-line);
+}
+
+.fi-section,
+.fi-ta-ctn {
+    background-color: var(--il-card);
+    border: 1px solid var(--il-line);
+    border-radius: 1.25rem;
+    box-shadow: none;
+}
+.fi-section-content-ctn {
+    border-top-width: 0;
+}
+
+.fi-header-heading,
+.fi-section-header-heading {
+    font-family: var(--il-mono);
+    letter-spacing: -0.02em;
+}
+.fi-sc-text.fi-size-lg {
+    font-family: var(--il-mono);
+    font-size: 2rem;
+    line-height: 1.1;
+}
+
+/* Menu sidebar: pil, aktif berwarna biru */
+.fi-sidebar-item-btn {
+    border-radius: 0.75rem;
+}
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: var(--il-active);
+}
+.fi-sidebar-item.fi-active .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active .fi-icon {
+    color: #ffffff;
+}
+
+/* ---------- Brand kiri atas ---------- */
+.il-logo-on-dark {
+    display: none;
+}
+.dark .il-logo-on-light {
+    display: none;
+}
+.dark .il-logo-on-dark {
+    display: inline-block;
+}
+.il-brand-text {
+    font-family: var(--il-mono);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--il-ink);
+}
+
+/* ---------- Kartu penjualan di Dashboard ---------- */
+.il-ov {
+    display: grid;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.il-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 14rem;
+    padding: 1.5rem 1.75rem;
+    border-radius: 1.5rem;
+    background: var(--il-hero);
+    color: #F6F2E8;
+}
+.il-smoke {
+    position: absolute;
+    top: -0.25rem;
+    right: 1rem;
+    width: 13rem;
+    opacity: 0.16;
+    pointer-events: none;
+}
+.il-hero-label {
+    opacity: 0.85;
+}
+.il-hero-big {
+    margin: 0.4rem 0 0.5rem;
+    font-family: var(--il-mono);
+    font-size: clamp(2rem, 5vw, 2.9rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+}
+.il-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+.il-delta {
+    padding: 0.1rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    font-weight: 600;
+}
+.il-hero-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: auto;
+    padding-top: 1.25rem;
+}
+.il-btn {
+    padding: 0.55rem 1rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.il-btn-solid {
+    background: #F6F2E8;
+    color: #2A4468;
+}
+.il-btn-line {
+    border-color: rgba(246, 242, 232, 0.6);
+    color: #F6F2E8;
+}
+
+.il-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+@media (max-width: 768px) {
+    .il-two {
+        grid-template-columns: 1fr;
+    }
+}
+.il-card {
+    padding: 1.25rem;
+    border: 1px solid var(--il-line);
+    border-radius: 1.25rem;
+    background: var(--il-card);
+    color: var(--il-ink);
+}
+.il-card h3 {
+    margin: 0;
+    font-family: var(--il-mono);
+    font-size: 1rem;
+    font-weight: 700;
+}
+.il-sub {
+    margin: 0.15rem 0 1rem;
+    font-size: 0.875rem;
+    color: var(--il-muted);
+}
+.il-empty {
+    color: var(--il-muted);
+}
+
+.il-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.15rem 0.5rem;
+    margin-bottom: 0.8rem;
+}
+.il-bar em {
+    font-family: var(--il-mono);
+    font-style: normal;
+    font-weight: 700;
+}
+.il-track {
+    grid-column: 1 / -1;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--il-blue-soft);
+}
+.il-track i {
+    display: block;
+    height: 100%;
+    border-radius: 8px;
+    background: var(--il-blue);
+}
+
+.il-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--il-line);
+}
+.il-row:first-of-type {
+    border-top: 0;
+}
+.il-row-main {
+    flex: 1;
+    min-width: 0;
+}
+.il-row-main b {
+    display: block;
+    font-weight: 600;
+}
+.il-row-main small {
+    color: var(--il-muted);
+}
+.il-tag {
+    padding: 0.05rem 0.5rem;
+    border-radius: 6px;
+    background: var(--il-blue-soft);
+    color: var(--il-blue);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+.il-amt {
+    font-family: var(--il-mono);
+    font-weight: 700;
+    color: #3F7A56;
+}
+.dark .il-amt {
+    color: #79BE93;
+}
