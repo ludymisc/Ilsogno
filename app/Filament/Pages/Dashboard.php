@@ -24,6 +24,10 @@ use Filament\Support\Enums\TextSize;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
+use App\Models\Transaction;
+use App\Models\TransactionItem;
+use Filament\Schemas\Components\View;
+use Illuminate\Support\Facades\DB;
 
 class Dashboard extends Page
 {
@@ -205,7 +209,10 @@ class Dashboard extends Page
         $outList = (clone $outQuery)->orderBy('name')->limit(self::LIST_LIMIT)->get();
 
         return $schema->components([
-            // Kartu statistik: bisa diklik, menuju halaman terkait dengan filter aktif.
+            View::make('filament.dashboard.overview')
+                ->viewData($this->salesSnapshot()),
+        
+        // Kartu statistik: bisa diklik, menuju halaman terkait dengan filter aktif.
             Grid::make([
                 'default' => 1,
                 'sm' => 2,
@@ -316,6 +323,84 @@ class Dashboard extends Page
                     ])->schema($this->quickLinkCards()),
                 ]),
         ]);
+    }
+
+        /**
+     * Data kartu penjualan hari ini (WIB). Omzet hanya dari transaksi "completed".
+     */
+    protected function salesSnapshot(): array
+    {
+        $appTz = config('app.timezone');
+        $today = now('Asia/Jakarta')->startOfDay();
+
+        $start = $today->copy()->setTimezone($appTz);
+        $end = $today->copy()->endOfDay()->setTimezone($appTz);
+        $prevStart = $today->copy()->subDay()->setTimezone($appTz);
+        $prevEnd = $today->copy()->subDay()->endOfDay()->setTimezone($appTz);
+
+        $completed = fn ($from, $to) => Transaction::query()
+            ->where('status', 'completed')
+            ->whereBetween('created_at', [$from, $to]);
+
+        $total = (float) $completed($start, $end)->sum('total_amount');
+        $count = $completed($start, $end)->count();
+        $prevTotal = (float) $completed($prevStart, $prevEnd)->sum('total_amount');
+        $delta = $prevTotal > 0 ? (int) round((($total - $prevTotal) / $prevTotal) * 100) : null;
+
+        $rows = TransactionItem::query()
+            ->join('transaction', 'transaction.id', '=', 'transaction_items.transaction_id')
+            ->join('products', 'products.id', '=', 'transaction_items.product_id')
+            ->where('transaction.status', 'completed')
+            ->whereBetween('transaction.created_at', [$start, $end])
+            ->groupBy('products.id', 'products.name')
+            ->orderByRaw('SUM(transaction_items.quantity) DESC')
+            ->limit(5)
+            ->selectRaw('products.name as name, SUM(transaction_items.quantity) as qty')
+            ->get();
+
+        $max = (float) ($rows->max('qty') ?: 1);
+
+        $top = $rows->map(fn ($r): array => [
+            'name' => $r->name,
+            'qty' => (int) round((float) $r->qty),
+            'pct' => max(6, (int) round(((float) $r->qty / $max) * 100)),
+        ])->all();
+
+        $recent = $completed($start, $end)
+            ->with('items.product')
+            ->latest()
+            ->limit(4)
+            ->get()
+            ->map(function (Transaction $t): array {
+                $names = $t->items->map(fn ($i) => $i->product?->name)->filter()->values();
+                $title = $names->take(2)->implode(', ');
+
+                if ($names->count() > 2) {
+                    $title .= ' +' . ($names->count() - 2);
+                }
+
+                return [
+                    'title' => $title !== '' ? $title : $t->transaction_code,
+                    'time' => $t->created_at->copy()->setTimezone('Asia/Jakarta')->format('H.i'),
+                    'method' => match (strtolower((string) $t->payment_method)) {
+                        'qris' => 'QRIS',
+                        'cash' => 'Tunai',
+                        default => ucfirst((string) $t->payment_method) ?: '-',
+                    },
+                    'amount' => 'Rp ' . number_format((float) $t->total_amount, 0, ',', '.'),
+                ];
+            })
+            ->all();
+
+        return [
+            'total' => number_format($total, 0, ',', '.'),
+            'count' => $count,
+            'delta' => $delta,
+            'top' => $top,
+            'recent' => $recent,
+            'inputUrl' => $this->link(InputOrder::class),
+            'reportUrl' => $this->link(SalesDashboard::class),
+        ];
     }
 
     /* ------------------------------------------------------------------
@@ -547,3 +632,8 @@ class Dashboard extends Page
             ->all();
     }
 }
+
+    /**
+     * Data kartu penjualan hari ini (WIB). Omzet hanya dari transaksi "completed".
+     */
+    
