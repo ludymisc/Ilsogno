@@ -1,6 +1,6 @@
 <div class="il-ov">
     <section class="il-hero">
-        <svg class="il-smoke" viewBox="0 0 100 160" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="il-smoke" viewBox="0 0 100 160" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
             <path d="M70 12C30 20 25 45 55 58 85 72 25 85 35 118c4 14 14 22 22 26"/>
         </svg>
 
