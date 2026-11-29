@@ -43,7 +43,7 @@ class Dashboard extends Page
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-home';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = -100;
 
     public function getTitle(): string | Htmlable
     {
