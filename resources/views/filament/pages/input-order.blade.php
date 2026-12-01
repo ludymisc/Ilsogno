@@ -6,84 +6,113 @@
     @endphp
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {{-- Kolom kiri: daftar produk --}}
+        
+        {{-- Kolom kiri: daftar menu (gaya tabel dengan foto) --}}
         <div class="space-y-3 lg:col-span-2">
             <x-filament::section>
                 <x-slot name="heading">Menu</x-slot>
+                <x-slot name="description">Cari menu, lalu atur jumlah pesanan.</x-slot>
+
+                <div class="mb-3">
+                    <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+                        <x-filament::input
+                            type="text"
+                            wire:model.live.debounce.300ms="search"
+                            placeholder="Cari nama menu atau SKU..."
+                        />
+                    </x-filament::input.wrapper>
+                </div>
 
                 @if ($products->isEmpty())
-                    <p class="text-sm text-gray-500">Belum ada produk aktif.</p>
+                    <p class="text-sm text-gray-500">
+                        {{ trim($this->search) !== '' ? 'Menu tidak ditemukan.' : 'Belum ada produk aktif.' }}
+                    </p>
                 @else
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div class="il-order-list">
+                        <div class="il-order-head">
+                            <span>Foto</span>
+                            <span>Menu</span>
+                            <span>Status</span>
+                            <span class="text-right">Harga</span>
+                            <span class="text-center">Jumlah</span>
+                        </div>
+
                         @foreach ($products as $product)
                             @php
                                 $qty = (int) ($cartMap[$product['id']] ?? 0);
                                 $disabled = ! $product['available'] || $this->orderConfirmed;
                                 $maxQty = $product['available'] ? (int) $product['max_qty'] : 0;
+                                $decimals = fmod((float) $product['price'], 1) === 0.0 ? 0 : 2;
                             @endphp
 
-                            <x-filament::section
+                            <div
                                 wire:key="product-{{ $product['id'] }}"
-                                :compact="true"
-                                @class([
-                                    'opacity-70' => ! $product['available'],
-                                ])
+                                @class(['il-order-row', 'is-unavailable' => ! $product['available']])
                             >
-                                <div class="flex items-start justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <p class="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
-                                            {{ $product['name'] }}
-                                        </p>
-                                        <p class="mt-0.5 font-mono text-xs text-gray-600 dark:text-gray-400">
-                                            Rp {{ number_format($product['price'], 2, ',', '.') }}
-                                        </p>
+                                <img
+                                    src="{{ $product['image_url'] }}"
+                                    alt="{{ $product['name'] }}"
+                                    class="il-thumb"
+                                    loading="lazy"
+                                >
 
-                                        @if (! $product['available'])
-                                            <x-filament::badge color="danger" size="xs" class="mt-1">
-                                                Stok habis
-                                            </x-filament::badge>
-                                        @elseif ($maxQty > 0 && $maxQty < 9999)
-                                            <x-filament::badge color="gray" size="xs" class="mt-1">
-                                                Maks {{ $maxQty }} porsi
-                                            </x-filament::badge>
-                                        @endif
-                                    </div>
-
-                                    <div class="flex shrink-0 items-center gap-1">
-                                        <x-filament::button
-                                            type="button"
-                                            size="xs"
-                                            color="gray"
-                                            wire:click="decrementQty({{ $product['id'] }})"
-                                            :disabled="$disabled || $qty <= 0"
-                                        >
-                                            −
-                                        </x-filament::button>
-
-                                        <x-filament::input.wrapper>
-                                            <x-filament::input
-                                                type="number"
-                                                min="0"
-                                                max="{{ $maxQty }}"
-                                                value="{{ $qty }}"
-                                                wire:change="setQty({{ $product['id'] }}, $event.target.value)"
-                                                :disabled="$disabled"
-                                                class="w-14 text-center font-mono"
-                                            />
-                                        </x-filament::input.wrapper>
-
-                                        <x-filament::button
-                                            type="button"
-                                            size="xs"
-                                            color="primary"
-                                            wire:click="incrementQty({{ $product['id'] }})"
-                                            :disabled="$disabled"
-                                        >
-                                            +
-                                        </x-filament::button>
-                                    </div>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
+                                        {{ $product['name'] }}
+                                    </p>
+                                    <p class="font-mono text-xs text-gray-500 dark:text-gray-400">
+                                        {{ $product['sku'] ?: '-' }}
+                                    </p>
                                 </div>
-                            </x-filament::section>
+
+                                <div>
+                                    @if (! $product['available'])
+                                        <x-filament::badge color="danger" size="xs">Stok habis</x-filament::badge>
+                                    @elseif ($maxQty > 0 && $maxQty < 9999)
+                                        <x-filament::badge color="warning" size="xs">Maks {{ $maxQty }}</x-filament::badge>
+                                    @else
+                                        <x-filament::badge color="success" size="xs">Tersedia</x-filament::badge>
+                                    @endif
+                                </div>
+
+                                <div class="il-order-price">
+                                    Rp {{ number_format($product['price'], $decimals, ',', '.') }}
+                                </div>
+
+                                <div class="flex shrink-0 items-center justify-center gap-1">
+                                    <x-filament::button
+                                        type="button"
+                                        size="xs"
+                                        color="gray"
+                                        wire:click="decrementQty({{ $product['id'] }})"
+                                        :disabled="$disabled || $qty <= 0"
+                                    >
+                                        −
+                                    </x-filament::button>
+
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input
+                                            type="number"
+                                            min="0"
+                                            max="{{ $maxQty }}"
+                                            value="{{ $qty }}"
+                                            wire:change="setQty({{ $product['id'] }}, $event.target.value)"
+                                            :disabled="$disabled"
+                                            class="w-14 text-center font-mono"
+                                        />
+                                    </x-filament::input.wrapper>
+
+                                    <x-filament::button
+                                        type="button"
+                                        size="xs"
+                                        color="primary"
+                                        wire:click="incrementQty({{ $product['id'] }})"
+                                        :disabled="$disabled"
+                                    >
+                                        +
+                                    </x-filament::button>
+                                </div>
+                            </div>
                         @endforeach
                     </div>
                 @endif

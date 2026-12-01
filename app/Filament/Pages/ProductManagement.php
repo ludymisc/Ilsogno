@@ -24,6 +24,8 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Filament\Forms\Components\FileUpload;
+use Illuminate\Support\Facades\Storage;
 
 class ProductManagement extends Page implements HasTable
 {
@@ -53,6 +55,23 @@ class ProductManagement extends Page implements HasTable
         return auth()->user()?->hasRoleScope('ownerOnly') ?? false;
     }
 
+        protected static function imageField(): FileUpload
+    {
+        return FileUpload::make('image')
+            ->label('Foto Produk')
+            ->helperText('JPG, PNG, atau WebP, maksimal 2 MB. Otomatis dipotong persegi.')
+            ->image()
+            ->disk('public')
+            ->directory('products')
+            ->visibility('public')
+            ->maxSize(2048)
+            ->imageResizeMode('cover')
+            ->imageCropAspectRatio('1:1')
+            ->imageResizeTargetWidth('600')
+            ->imageResizeTargetHeight('600')
+            ->columnSpanFull();
+    }
+    
     protected static function formatRupiah($state): string
     {
         $value = (float) $state;
@@ -71,6 +90,15 @@ class ProductManagement extends Page implements HasTable
             ->description('Atur harga, status aktif, dan resep setiap produk.')
             ->defaultSort('id', 'desc')
             ->columns([
+                Tables\Columns\ImageColumn::make('image')
+                    ->label('Foto')
+                    ->disk('public')
+                    ->square()
+                    ->size(56)
+                    ->checkFileExistence(false)
+                    ->defaultImageUrl(asset('images/no-image.svg'))
+                    ->extraImgAttributes(['class' => 'object-cover rounded-lg']),
+
                 Tables\Columns\TextColumn::make('name')
                     ->label('Produk')
                     ->searchable()
@@ -259,8 +287,12 @@ class ProductManagement extends Page implements HasTable
                         'price' => number_format((float) $record->price, 2, '.', ''),
                         'description' => (string) ($record->description ?? ''),
                         'is_active' => (bool) $record->is_active,
+                        'image' => $record->image,
+
                     ])
                     ->schema([
+                        static::imageField(),
+
                         TextInput::make('name')
                             ->label('Nama Produk')
                             ->prefixIcon('heroicon-o-cube')
@@ -300,12 +332,19 @@ class ProductManagement extends Page implements HasTable
                         $sku = trim((string) ($data['sku'] ?? ''));
                         $description = trim((string) ($data['description'] ?? ''));
 
+                        $newImage = $data['image'] ?? null;
+
+                        if ($record->image && $record->image !== $newImage) {
+                            Storage::disk('public')->delete($record->image);
+                        }
+
                         $record->update([
                             'name' => trim((string) $data['name']),
                             'sku' => $sku !== '' ? $sku : null,
                             'price' => number_format((float) $data['price'], 2, '.', ''),
                             'description' => $description !== '' ? $description : null,
                             'is_active' => (bool) ($data['is_active'] ?? true),
+                             'image' => $newImage,
                         ]);
 
                         Notification::make()
@@ -335,6 +374,10 @@ class ProductManagement extends Page implements HasTable
                                 ->send();
 
                             return;
+                        }
+
+                        if ($record->image) {
+                            Storage::disk('public')->delete($record->image);
                         }
 
                         Notification::make()
@@ -367,6 +410,9 @@ class ProductManagement extends Page implements HasTable
                 ->modalDescription('Isi detail produk. Resep bisa diatur setelah produk disimpan.')
                 ->modalSubmitActionLabel('Simpan')
                 ->schema([
+
+                    static::imageField(),
+
                     TextInput::make('name')
                         ->label('Nama Produk')
                         ->prefixIcon('heroicon-o-cube')
@@ -407,6 +453,7 @@ class ProductManagement extends Page implements HasTable
                         'price' => number_format((float) $data['price'], 2, '.', ''),
                         'description' => $description !== '' ? $description : null,
                         'is_active' => (bool) ($data['is_active'] ?? true),
+                        'image' => $data['image'] ?? null,
                     ]);
 
                     Notification::make()

@@ -258,3 +258,62 @@
 .dark .il-amt {
     color: #79BE93;
 }
+
+/* ---------- Input Pesanan: daftar menu bergaya tabel dengan foto ---------- */
+.il-order-list {
+    border: 1px solid var(--il-line);
+    border-radius: 1rem;
+    overflow: hidden;
+}
+.il-order-head,
+.il-order-row {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 6.5rem 7rem 9.5rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.9rem;
+}
+.il-order-head {
+    background: var(--il-blue-soft);
+    color: var(--il-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.il-order-row {
+    border-top: 1px solid var(--il-line);
+}
+.il-order-row:hover {
+    background: var(--il-blue-soft);
+}
+.il-order-row.is-unavailable {
+    opacity: 0.6;
+}
+.il-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 0.75rem;
+    object-fit: cover;
+    background: var(--il-blue-soft);
+}
+.il-order-price {
+    text-align: right;
+    font-family: var(--il-mono);
+    font-weight: 700;
+    color: var(--il-ink);
+}
+@media (max-width: 768px) {
+    .il-order-head {
+        display: none;
+    }
+    .il-order-row {
+        grid-template-columns: 56px minmax(0, 1fr);
+    }
+    .il-order-row > :nth-child(n + 3) {
+        grid-column: 2;
+    }
+    .il-order-price {
+        text-align: left;
+    }
+}

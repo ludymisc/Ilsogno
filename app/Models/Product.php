@@ -16,6 +16,7 @@ class Product extends Model
         'sku',
         'price',
         'description',
+        'image',
         'is_active',
     ];
 

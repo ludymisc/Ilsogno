@@ -15,7 +15,7 @@
 
         <div class="il-hero-acts">
             @if ($inputUrl)
-                <a class="il-btn il-btn-solid" href="{{ $inputUrl }}">Input Order</a>
+                <a class="il-btn il-btn-solid" href="{{ $inputUrl }}">Input Pesanan</a>
             @endif
             @if ($reportUrl)
                 <a class="il-btn il-btn-line" href="{{ $reportUrl }}">Lihat laporan penjualan</a>

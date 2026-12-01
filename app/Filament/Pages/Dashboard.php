@@ -594,7 +594,7 @@ class Dashboard extends Page
             ],
             [
                 'page' => StockManagement::class,
-                'label' => 'Stock Management',
+                'label' => 'Manajemen Stok',
                 'description' => 'Pantau dan tambah stok bahan baku.',
                 'icon' => 'heroicon-o-cube',
                 'color' => 'info',

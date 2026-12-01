@@ -17,6 +17,8 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Filament\Forms\Components\FileUpload;
+use Illuminate\Support\Facades\Storage;
 
 class StockManagement extends Page implements HasTable
 {
@@ -27,7 +29,7 @@ class StockManagement extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube';
 
-    protected static ?string $navigationLabel = 'Stock Management';
+    protected static ?string $navigationLabel = 'Manajemen Stok';
     protected static ?int $navigationSort = 2;
     public function getView(): string
     {
@@ -36,7 +38,7 @@ class StockManagement extends Page implements HasTable
 
     public function getTitle(): string | Htmlable
     {
-        return 'Stock Management';
+        return 'Manajemen Stok';
     }
 
     public function getSubheading(): string | Htmlable | null
@@ -47,6 +49,23 @@ class StockManagement extends Page implements HasTable
     public static function canAccess(): bool
     {
         return auth()->user()?->hasRoleScope('hybrid') ?? false;
+    }
+
+        protected static function imageField(): FileUpload
+    {
+        return FileUpload::make('image')
+            ->label('Foto Barang')
+            ->helperText('JPG, PNG, atau WebP, maksimal 2 MB. Otomatis dipotong persegi.')
+            ->image()
+            ->disk('public')
+            ->directory('stocks')
+            ->visibility('public')
+            ->maxSize(2048)
+            ->imageResizeMode('cover')
+            ->imageCropAspectRatio('1:1')
+            ->imageResizeTargetWidth('600')
+            ->imageResizeTargetHeight('600')
+            ->columnSpanFull();
     }
 
     protected static function formatQty($state): string
@@ -62,7 +81,16 @@ class StockManagement extends Page implements HasTable
             ->description('Bahan dengan stok menipis atau habis ditandai warna.')
             ->defaultSort('name')
             ->columns([
-                Tables\Columns\TextColumn::make('name')
+            Tables\Columns\ImageColumn::make('image')
+                    ->label('Foto')
+                    ->disk('public')
+                    ->square()
+                    ->size(56)
+                    ->checkFileExistence(false)
+                    ->defaultImageUrl(asset('images/no-image.svg'))
+                    ->extraImgAttributes(['class' => 'object-cover rounded-lg']),
+            
+            Tables\Columns\TextColumn::make('name')
                     ->label('Barang')
                     ->searchable()
                     ->sortable()
@@ -195,8 +223,11 @@ class StockManagement extends Page implements HasTable
                         'name' => $record->name,
                         'quantity' => number_format((float) $record->quantity, 3, '.', ''),
                         'unit' => $record->unit,
+                        'image' => $record->image,
                     ])
                     ->schema([
+                        static::imageField(),
+
                         TextInput::make('name')
                             ->label('Nama Barang')
                             ->prefixIcon('heroicon-o-archive-box')
@@ -220,10 +251,17 @@ class StockManagement extends Page implements HasTable
                             ->placeholder('kg, pcs, l'),
                     ])
                     ->action(function (Stock $record, array $data): void {
+                        $newImage = $data['image'] ?? null;
+
+                        if ($record->image && $record->image !== $newImage) {
+                            Storage::disk('public')->delete($record->image);
+                        }
+
                         $record->update([
                             'name' => trim((string) $data['name']),
                             'quantity' => number_format((float) $data['quantity'], 3, '.', ''),
                             'unit' => trim((string) $data['unit']),
+                            'image' => $newImage,
                         ]);
 
                         Notification::make()
@@ -253,6 +291,10 @@ class StockManagement extends Page implements HasTable
                                 ->send();
 
                             return;
+                        }
+
+                        if ($record->image) {
+                            Storage::disk('public')->delete($record->image);
                         }
 
                         Notification::make()
@@ -285,6 +327,9 @@ class StockManagement extends Page implements HasTable
                 ->modalDescription('Catat bahan baru beserta jumlah awal dan satuannya.')
                 ->modalSubmitActionLabel('Simpan')
                 ->schema([
+                    static::imageField(),
+
+
                     TextInput::make('name')
                         ->label('Nama Barang')
                         ->prefixIcon('heroicon-o-archive-box')
@@ -311,6 +356,7 @@ class StockManagement extends Page implements HasTable
                         'name' => trim((string) $data['name']),
                         'quantity' => number_format((float) $data['quantity'], 3, '.', ''),
                         'unit' => trim((string) $data['unit']),
+                        'image' => $data['image'] ?? null,
                     ]);
 
                     Notification::make()

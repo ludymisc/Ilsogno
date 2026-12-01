@@ -18,9 +18,11 @@ class InputOrder extends Page
 {
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-inbox-arrow-down';
 
-    protected static ?string $navigationLabel = 'Input Order';
+    protected static ?string $navigationLabel = 'Input Pesanan';
 
     public string $paymentMethod = '';
+
+    public string $search = '';
 
     /** @var array<int, int> product_id => qty */
     public array $cart = [];
@@ -38,7 +40,7 @@ class InputOrder extends Page
 
     public function getTitle(): string | Htmlable
     {
-        return 'Input Order';
+        return 'Input Pesanan';
     }
 
     public static function canAccess(): bool
@@ -69,6 +71,14 @@ class InputOrder extends Page
     {
         $products = Product::query()
             ->where('is_active', true)
+            ->when(trim($this->search) !== '', function ($query): void {
+                $term = '%' . mb_strtolower(trim($this->search)) . '%';
+
+                $query->where(function ($inner) use ($term): void {
+                    $inner->whereRaw('LOWER(name) LIKE ?', [$term])
+                        ->orWhereRaw('LOWER(sku) LIKE ?', [$term]);
+                });
+            })
             ->with('recipes.stock')
             ->orderBy('name')
             ->get();
@@ -81,6 +91,9 @@ class InputOrder extends Page
                 'name' => $product->name,
                 'price' => (float) $product->price,
                 'sku' => $product->sku,
+                'image_url' => $product->image
+                    ? asset('storage/' . ltrim($product->image, '/'))
+                    : asset('images/no-image.svg'),
                 'available' => $available,
                 'reason' => $reason,
                 'max_qty' => $maxQty,

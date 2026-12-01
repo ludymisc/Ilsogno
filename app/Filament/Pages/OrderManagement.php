@@ -22,7 +22,7 @@ class OrderManagement extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-list';
 
-    protected static ?string $navigationLabel = 'Order Management';
+    protected static ?string $navigationLabel = 'Manajemen Pesanan';
 
     public function getView(): string
     {
@@ -31,7 +31,7 @@ class OrderManagement extends Page implements HasTable
 
     public function getTitle(): string | Htmlable
     {
-        return 'Order Management';
+        return 'Manajemen Pesanan';
     }
 
     public static function canAccess(): bool

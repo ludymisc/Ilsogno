@@ -14,6 +14,7 @@ class Stock extends Model
         'name',
         'quantity',
         'unit',
+        'image',
     ];
 
     protected function casts(): array
