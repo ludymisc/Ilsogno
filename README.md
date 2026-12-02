@@ -34,3 +34,5 @@ php artisan migrate
 php artisan migrate:fresh --seed
 ```
 
+# New Feature
+added upload image for product
