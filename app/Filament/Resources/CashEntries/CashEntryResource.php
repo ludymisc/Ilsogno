@@ -22,6 +22,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
+use Filament\Forms\Components\Textarea;
+use Filament\Tables\Filters\SelectFilter;
 
 /**
  * Menu "Arus Kas": mencatat pengeluaran dan pemasukan non-kasir.
@@ -127,6 +129,12 @@ class CashEntryResource extends Resource
                         ->label('Keterangan (opsional)')
                         ->maxLength(255)
                         ->columnSpanFull(),
+
+                    Textarea::make('notes')
+                        ->label('Catatan (opsional)')
+                        ->rows(3)
+                        ->maxLength(1000)
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
         ]);
@@ -139,6 +147,8 @@ class CashEntryResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->heading('Catatan Arus Kas')
+            ->description('Pemasukan dan pengeluaran di luar penjualan kasir.')
             ->columns([
                 TextColumn::make('entry_date')
                     ->label('Tanggal')
@@ -160,16 +170,36 @@ class CashEntryResource extends Resource
                     ->placeholder('-')
                     ->wrap(),
 
+                TextColumn::make('notes')
+                    ->label('Catatan')
+                    ->placeholder('-')
+                    ->limit(60)
+                    ->wrap()
+                    ->tooltip(fn (?string $state): ?string => $state),
+
                 TextColumn::make('amount')
                     ->label('Jumlah')
                     ->alignEnd()
                     ->sortable()
-                    ->formatStateUsing(fn ($state): string => SalesReport::rupiah($state)),
+                    ->color(fn (CashEntry $record): string => $record->type === CashEntry::TYPE_INCOME ? 'success' : 'danger')
+                    ->formatStateUsing(fn ($state, CashEntry $record): string => ($record->type === CashEntry::TYPE_INCOME ? '+ ' : '- ') . SalesReport::rupiah($state)),
 
                 TextColumn::make('user.name')
                     ->label('Dicatat oleh')
                     ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('type')
+                    ->label('Jenis')
+                    ->options(CashEntry::typeOptions()),
+
+                SelectFilter::make('category')
+                    ->label('Kategori')
+                    ->options(fn (): array => collect(CashEntry::CATEGORIES)
+                        ->flatten()
+                        ->mapWithKeys(fn ($category) => [$category => $category])
+                        ->all()),
             ])
             ->defaultSort('entry_date', 'desc')
             ->recordActions([
@@ -180,7 +210,8 @@ class CashEntryResource extends Resource
                     ->label('Hapus')
                     ->modalHeading('Hapus catatan arus kas?')
                     ->modalDescription('Catatan yang dihapus tidak dapat dikembalikan dan akan hilang dari laporan.')
-                    ->modalSubmitActionLabel('Ya, Hapus'),
+                    ->modalSubmitActionLabel('Ya, Hapus')
+                    ->after(fn ($livewire) => $livewire->dispatch('cash-changed')),
             ])
             ->paginated([10, 25, 50])
             ->emptyStateHeading('Belum ada catatan arus kas');

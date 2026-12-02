@@ -41,6 +41,7 @@ class CashEntry extends Model
         'type',
         'category',
         'description',
+        'notes',
         'amount',
         'user_id',
     ];

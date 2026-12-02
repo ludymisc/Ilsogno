@@ -317,3 +317,385 @@
         text-align: left;
     }
 }
+
+/* ---------- Arus Kas: ringkasan keuangan ---------- */
+:root {
+    --il-cf-main: #7D9BD0;
+    --il-cf-soft: #C5D3EA;
+    --il-cf-on-main: #16233A;
+    --il-cf-c0: #7D9BD0;
+    --il-cf-c1: #B5C7E6;
+    --il-cf-c2: #DCE5F3;
+    --il-cf-c3: #3F4552;
+    --il-cf-c4: #8A8F9C;
+    --il-cf-c5: #C9CCD3;
+    --il-cf-good-bg: #E1EFE6;
+    --il-cf-good: #3F7A56;
+    --il-cf-bad-bg: #F4DCD7;
+    --il-cf-bad: #B4473B;
+}
+.dark {
+    --il-cf-main: #8FB0E3;
+    --il-cf-soft: #4B6491;
+    --il-cf-on-main: #16233A;
+    --il-cf-c0: #8FB0E3;
+    --il-cf-c1: #5F7FB3;
+    --il-cf-c2: #34445F;
+    --il-cf-c3: #E4E7EE;
+    --il-cf-c4: #98A1B3;
+    --il-cf-c5: #5A6478;
+    --il-cf-good-bg: #1F3A2C;
+    --il-cf-good: #79BE93;
+    --il-cf-bad-bg: #3E2724;
+    --il-cf-bad: #E08072;
+}
+
+.il-cf {
+    display: grid;
+    gap: 1.25rem;
+    width: 100%;
+    color: var(--il-ink);
+}
+.il-cf-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+.il-cf-title {
+    margin: 0;
+    font-family: var(--il-mono);
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.il-cf-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.875rem;
+    color: var(--il-muted);
+}
+.il-cf-month {
+    min-width: 12rem;
+}
+
+.il-cf-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+.il-cf-card,
+.il-cf-panel {
+    min-width: 0;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--il-line);
+    border-radius: 1.5rem;
+    background: var(--il-card);
+}
+.il-cf-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+.il-cf-icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--il-line);
+    border-radius: 999px;
+    color: var(--il-blue);
+}
+.il-cf-amount {
+    margin: 1.1rem 0 0.8rem;
+    font-family: var(--il-mono);
+    font-size: clamp(1.3rem, 1.6vw + 0.4rem, 1.9rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+}
+@media (min-width: 1100px) {
+    .il-cf-amount {
+        white-space: nowrap;
+    }
+}
+.il-cf-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--il-muted);
+}
+.il-cf-pill {
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    font-weight: 600;
+}
+.il-cf-pill.is-good {
+    background: var(--il-cf-good-bg);
+    color: var(--il-cf-good);
+}
+.il-cf-pill.is-bad {
+    background: var(--il-cf-bad-bg);
+    color: var(--il-cf-bad);
+}
+
+.il-cf-row {
+    display: grid;
+    gap: 1.25rem;
+}
+.il-cf-row-flow {
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+}
+.il-cf-row-bottom {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.il-cf-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1.1rem;
+}
+.il-cf-panel-head h3 {
+    margin: 0;
+    font-family: var(--il-mono);
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+.il-cf-hint {
+    font-size: 0.75rem;
+    color: var(--il-muted);
+}
+.il-cf-empty {
+    font-size: 0.875rem;
+    color: var(--il-muted);
+}
+
+.il-cf-legend {
+    display: flex;
+    gap: 1.25rem;
+    font-size: 0.8rem;
+    color: var(--il-muted);
+}
+.il-cf-dot {
+    display: inline-block;
+    width: 0.65rem;
+    height: 0.65rem;
+    margin-right: 0.45rem;
+    border-radius: 999px;
+}
+.il-cf-dot.is-income {
+    background: var(--il-cf-main);
+}
+.il-cf-dot.is-expense {
+    background: var(--il-cf-soft);
+}
+
+.il-cf-chart {
+    display: flex;
+    gap: 0.75rem;
+    height: 14rem;
+}
+.il-cf-yaxis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 3.25rem;
+    padding-bottom: 1.6rem;
+    font-size: 0.7rem;
+    color: var(--il-muted);
+    text-align: right;
+}
+.il-cf-bars {
+    display: flex;
+    flex: 1;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--il-line);
+}
+.il-cf-col {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+    height: 100%;
+}
+.il-cf-pair {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 5px;
+}
+.il-cf-bar {
+    width: 36%;
+    max-width: 2.1rem;
+    min-height: 3px;
+    border-radius: 8px 8px 0 0;
+}
+.il-cf-bar.is-income {
+    background: var(--il-cf-main);
+}
+.il-cf-bar.is-expense {
+    background: var(--il-cf-soft);
+}
+.il-cf-xlabel {
+    height: 1.2rem;
+    margin-top: 0.4rem;
+    font-size: 0.75rem;
+    text-align: center;
+    color: var(--il-muted);
+}
+.il-cf-col.is-current .il-cf-xlabel {
+    color: var(--il-ink);
+    font-weight: 700;
+}
+
+.il-cf-budget {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+}
+.il-cf-donut-legend {
+    flex: 1;
+    min-width: 9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+.il-cf-donut-legend li {
+    display: flex;
+    align-items: center;
+    padding: 0.3rem 0;
+}
+.il-cf-donut-name {
+    flex: 1;
+}
+.il-cf-donut-pct {
+    font-family: var(--il-mono);
+    font-weight: 700;
+}
+.il-cf-donut {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 11rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+}
+.il-cf-donut-hole {
+    display: grid;
+    align-content: center;
+    place-items: center;
+    width: 70%;
+    aspect-ratio: 1;
+    padding: 0.25rem;
+    border-radius: 50%;
+    background: var(--il-card);
+    text-align: center;
+}
+.il-cf-donut-hole small {
+    font-size: 0.65rem;
+    color: var(--il-muted);
+}
+.il-cf-donut-hole b {
+    font-family: var(--il-mono);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.il-cf-goal {
+    margin-bottom: 1.1rem;
+}
+.il-cf-goal-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+}
+.il-cf-goal-money {
+    font-family: var(--il-mono);
+    font-size: 0.8rem;
+    color: var(--il-muted);
+}
+.il-cf-track {
+    height: 1.4rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--il-blue-soft);
+}
+.il-cf-track i {
+    display: block;
+    height: 100%;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    background: var(--il-cf-main);
+    color: var(--il-cf-on-main);
+    font-family: var(--il-mono);
+    font-size: 0.7rem;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 1.4rem;
+    white-space: nowrap;
+}
+
+.il-cf-recent {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0;
+    border-top: 1px solid var(--il-line);
+}
+.il-cf-recent:first-of-type {
+    border-top: 0;
+}
+.il-cf-recent-main {
+    flex: 1;
+    min-width: 0;
+}
+.il-cf-recent-main b {
+    display: block;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.il-cf-recent-main small {
+    color: var(--il-muted);
+}
+.il-cf-recent-amount {
+    font-family: var(--il-mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.il-cf-recent-amount.is-income {
+    color: var(--il-cf-good);
+}
+.il-cf-recent-amount.is-expense {
+    color: var(--il-cf-bad);
+}
+
+@media (max-width: 1100px) {
+    .il-cf-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .il-cf-row-flow,
+    .il-cf-row-bottom {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 560px) {
+    .il-cf-cards {
+        grid-template-columns: 1fr;
+    }
+}
